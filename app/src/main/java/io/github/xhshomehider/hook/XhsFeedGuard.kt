@@ -16,7 +16,9 @@ import de.robv.android.xposed.XposedHelpers
 import io.github.xhshomehider.XLog
 import io.github.xhshomehider.core.i18n.AppStrings
 import io.github.xhshomehider.core.logic.DisciplineEngine
+import io.github.xhshomehider.core.logic.TimeFormatter
 import io.github.xhshomehider.core.logic.XhsFeedMatcher
+import io.github.xhshomehider.core.model.BlockReason
 import io.github.xhshomehider.core.model.FloatingPillMode
 import io.github.xhshomehider.core.model.GateDecision
 import io.github.xhshomehider.core.model.ModuleConfig
@@ -40,6 +42,7 @@ class XhsFeedGuard(
     private val reminderCallbacks = ArrayList<Runnable>()
     @Volatile private var currentActivityRef: WeakReference<Activity>? = null
     @Volatile private var scheduledForBrowseUntil = 0L
+    @Volatile private var lastAppliedConfigVersion = -1L
 
     private val overlayRenderer: XhsOverlayRenderer by lazy {
         XhsOverlayRenderer(
@@ -113,12 +116,17 @@ class XhsFeedGuard(
             null
         }) as? ViewGroup ?: return
 
+        val isResume = method == "onResume"
         HostBridgeClient.attachContext(root.context)
-        val configChanged = HostBridgeClient.refreshConfigIfNeeded()
+        val refreshed = HostBridgeClient.refreshConfigIfNeeded(bypassThrottle = isResume)
+        if (isResume) {
+            HostBridgeClient.reportHeartbeatIfNeeded()
+        }
+        val currentCfg = HostBridgeClient.config
+        val configChanged = refreshed || (lastAppliedConfigVersion != currentCfg.configVersion)
+        lastAppliedConfigVersion = currentCfg.configVersion
         settleIfExpiredUnsettled()
         applyForceLockIfRequested()
-
-        val isResume = method == "onResume"
         try {
             (XposedHelpers.callMethod(fragment, "getActivity") as? Activity)?.let {
                 currentActivityRef = WeakReference(it)
@@ -280,7 +288,23 @@ class XhsFeedGuard(
     }
 
     private fun startBrowseSession(requestedMinutes: Int, context: Context) {
+        HostBridgeClient.refreshConfigIfNeeded(bypassThrottle = true)
+        settleIfExpiredUnsettled()
+        applyForceLockIfRequested()
         val cfg = HostBridgeClient.config
+        val s = AppStrings.of(cfg.language)
+        val latestDecision = evaluateNow()
+        if (latestDecision is GateDecision.Block && latestDecision.reason != BlockReason.READY_TO_BROWSE) {
+            refreshAllTrackedRoots(forceMuteCheck = true)
+            when (latestDecision.reason) {
+                BlockReason.COOLDOWN -> toast(context, s.toastCooldownWait(TimeFormatter.formatCountdown(latestDecision.cooldownRemainingMs)))
+                BlockReason.CURFEW -> toast(context, s.toastCurfewActive(latestDecision.curfewWindowText ?: ""))
+                BlockReason.DAILY_MINUTES_EXCEEDED -> toast(context, s.toastDailyMinFull)
+                BlockReason.DAILY_SESSIONS_EXCEEDED -> toast(context, s.toastDailySessFull)
+                else -> {}
+            }
+            return
+        }
         val nowWall = System.currentTimeMillis()
         val nowMono = SystemClock.elapsedRealtime()
         val (snapshot, granted) = DisciplineEngine.startSession(
@@ -300,7 +324,6 @@ class XhsFeedGuard(
 
         scheduledForBrowseUntil = 0L
         ensureBrowseTimersScheduled()
-        val s = AppStrings.of(cfg.language)
         val cdText = s.formatDuration(cfg.cooldownMinutes)
         val msg = if (cfg.cooldownMinutes > 0) {
             s.toastBrowseStartWithCooldown(granted, cdText)

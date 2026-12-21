@@ -15,7 +15,7 @@ An LSPosed / Xposed self-discipline module for Xiaohongshu (REDnote). Blocks pas
 - **Adaptive Shield & Mute**: Locally shields Explore, Category, Following (optional allowlist), Live, and RED video feeds, matching Xiaohongshu light/dark themes and preventing background audio leaks.
 - **Timed Breaks / Permanent Block**: Default 15 min break (30 min custom cap) + 2h cooldown with one-tap early lock, or enable Permanent Block Mode to remove break access completely.
 - **Optional Limits**: Daily quota cap, scheduled curfew, and bottom-bar cleanup (hide Market / + / Messages, all off by default).
-- **Native Experience**: Material 3 UI, EN/ZH switching, and instant live hot-sync with zero restarts.
+- **Native Experience & Configurable Logging**: Material 3 UI, EN/ZH switching, zero-autostart live config sync via LSPosed `XSharedPreferences`, and configurable logging policy (Off / Errors only / Verbose with entry cap).
 
 ## Usage
 

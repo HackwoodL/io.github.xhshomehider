@@ -31,7 +31,8 @@ class XhsBottomBarGuard {
                         val act = param.thisObject as? Activity ?: return
                         if (!isMainHostActivity(act)) return
                         HostBridgeClient.attachContext(act)
-                        HostBridgeClient.refreshConfigIfNeeded()
+                        HostBridgeClient.refreshConfigIfNeeded(bypassThrottle = true)
+                        HostBridgeClient.reportHeartbeatIfNeeded()
                         syncForActivity(act)
                         act.window?.decorView?.post { syncForActivity(act) }
                     } catch (t: Throwable) {

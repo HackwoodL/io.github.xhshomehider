@@ -4,6 +4,7 @@ import android.os.Process
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import io.github.xhshomehider.core.model.ModuleConfig
+import io.github.xhshomehider.hook.HostBridgeClient
 import io.github.xhshomehider.hook.XhsAudioSilencer
 import io.github.xhshomehider.hook.XhsBottomBarGuard
 import io.github.xhshomehider.hook.XhsFeedGuard
@@ -25,6 +26,8 @@ class HookEntry : IXposedHookLoadPackage {
         }
 
         try {
+            // 优先通过 LSPosed XSharedPreferences 预加载配置并立即应用日志策略（零 IPC、零自启动）
+            HostBridgeClient.preloadConfig()
             XLog.i("XHSHomeHider v${BuildConfig.VERSION_NAME} 注入小红书主进程 pid=${Process.myPid()}")
             val silencer = XhsAudioSilencer()
             silencer.install()
